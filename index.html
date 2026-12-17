@@ -172,8 +172,15 @@ function apply(q){
   if(q.action==='set'){D.daily=without(D.daily,x=>x.date===q.date&&x.item===q.item);if(q.value)D.daily.push({date:q.date,item:q.item,value:q.value,who:me})}
   if(q.action==='walkAdd')D.walks.push({id:q.id,date:q.date,poo:q.poo,pee:q.pee,weather:q.weather,who:me});
   if(q.action==='walkDel')D.walks=without(D.walks,x=>x.id===q.id);
-  if(q.action==='medAdd'&&!D.meds.some(m=>m.name===q.name))D.meds.push({name:q.name,type:q.type});
-  if(q.action==='medDel')D.meds=without(D.meds,m=>m.name===q.name);
+  if(q.action==='medAdd'&&!D.meds.some(m=>m.name===q.name)){
+    const back=D.oldMeds?.find(m=>m.name===q.name&&m.to===today());
+    if(back)D.oldMeds=without(D.oldMeds,m=>m===back);
+    D.meds.push({name:q.name,type:q.type,from:back?back.from:today()});
+  }
+  if(q.action==='medDel'){
+    D.oldMeds=[...(D.oldMeds||[]),...D.meds.filter(m=>m.name===q.name&&m.from!==today()).map(m=>({...m,to:today()}))];
+    D.meds=without(D.meds,m=>m.name===q.name);
+  }
   if(q.action==='vetSave'){D.vet=without(D.vet,x=>x.id===q.id);D.vet.push({id:q.id,date:q.date,hospital:q.hospital,what:q.what,cost:q.cost,next:q.next,who:me})}
   if(q.action==='vetDel')D.vet=without(D.vet,x=>x.id===q.id);
 }
@@ -193,6 +200,8 @@ function gate(){
 }
 
 const valueOf=(date,item)=>D.daily.find(x=>x.date===date&&x.item===item);
+// 그날 목록에 있던 약 (넣은 날부터, 지운 날 전까지)
+const medsOn=day=>[...D.meds,...(D.oldMeds||[])].filter(m=>(!m.from||m.from<=day)&&(!m.to||day<m.to));
 const items=()=>[...MEALS,...D.meds.map(m=>m.name)];
 function status(){
   const left=items().filter(k=>!valueOf(today(),k));
@@ -270,7 +279,7 @@ function medSheet(){
   let type='영양제', name='';
   const el=open('veil','<div class="sheet"></div>'), box=$('.sheet',el);
   const draw=()=>{
-    box.innerHTML=`<h2>약 종류 바꾸기</h2>
+    box.innerHTML=`<h2>약 종류 바꾸기</h2><p class="empty">바꾸면 오늘부터 적용돼요. 지난 기록은 남아요.</p>
       ${D.meds.map((m,i)=>`<div class="item"><b>${esc(m.name)}</b><span>${esc(m.type)}</span><button class="small" data-del="${i}">삭제</button></div>`).join('')}
       <label for="mname">새로 추가</label><input id="mname" placeholder="이름" maxlength="20" value="${esc(name)}">
       <div class="seg">${['영양제','약'].map(t=>`<button class="pick ${t===type?'on':''}" data-t="${t}">${t}</button>`).join('')}</div>
@@ -391,8 +400,8 @@ function dayPage(start){
   const el=open('page','<div class="in"></div>'), box=$('.in',el);
   const add=(kind,what)=>`<button class="add" data-add="${kind}">${+day.slice(5,7)}/${+day.slice(8)} ${what} 추가</button>`;
   const draw=()=>{
-    // 지금 목록에 있는 약 + 그날 기록이 남아 있는 (지금은 뺀) 약
-    const names=[...new Set([...D.meds.map(m=>m.name),...D.daily.filter(x=>x.date===day&&!MEALS.includes(x.item)).map(x=>x.item)])];
+    // 그날 목록에 있던 약 + 그날 기록이 남아 있는 약
+    const names=[...new Set([...medsOn(day).map(m=>m.name),...D.daily.filter(x=>x.date===day&&!MEALS.includes(x.item)).map(x=>x.item)])];
     const walks=D.walks.filter(w=>w.date===day), vets=D.vet.filter(v=>v.date===day), photos=D.photos.filter(p=>p.date===day);
     box.innerHTML=`<div class="head"><h2>지난 기록</h2><button data-x>닫기</button></div>
       <div class="nav"><button data-move="-1" aria-label="전날">‹</button>
