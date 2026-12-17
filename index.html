@@ -87,8 +87,6 @@ textarea{height:80px;padding:11px 12px;resize:vertical}
 .shot img{width:100%;height:100%;object-fit:contain}
 .fname{font-size:13px;color:var(--sub);margin-top:8px}
 .st{margin:30px 0 10px}
-.date{display:flex;align-items:center;gap:8px;margin-left:-4px}
-.date button{width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.65);font-size:22px;line-height:1;font-weight:600}
 .nav{display:flex;align-items:center;gap:8px}
 .nav>button{width:56px;height:56px;flex:none;border-radius:14px;background:var(--soft);font-size:30px;line-height:1}
 .nav>button:disabled{opacity:.3}
@@ -226,7 +224,7 @@ function render(){
   const t=today();
   const group=type=>{const m=D.meds.filter(x=>x.type===type);return m.length?`<h2 class="sec-t">${type}</h2>${m.map(x=>row(x.name,GIVE)).join('')}`:''};
   const walks=D.walks.filter(w=>w.date===t).map(walkRow).join('')||'<p class="empty">오늘은 아직 안 나갔어요</p>';
-  $('#app').innerHTML=`<div class="top"><button class="me" data-me aria-label="이름 바꾸기">${esc(me)}</button><h1>흥이의 하루</h1><p class="status date"><button data-prev aria-label="전날 기록 보기">‹</button>${long(t)}</p><p class="status">${esc(status())}</p></div>
+  $('#app').innerHTML=`<div class="top"><button class="me" data-me aria-label="이름 바꾸기">${esc(me)}</button><h1>흥이의 하루</h1><p class="status">${long(t)}</p><p class="status">${esc(status())}</p></div>
     <div class="board">${MEALS.map(k=>row(k,MEAL)).join('')}${group('영양제')}${group('약')}<h2 class="sec-t">산책</h2>${walks}</div>
     <div class="bar"><button class="main" data-go="walk">산책 기록하기</button><button class="sec" data-go="photo">사진<br>기록</button><button class="sec" data-go="vet">병원<br>기록</button><button class="sec" data-go="days">지난<br>기록</button><button class="sec" data-go="med">약 종류<br>바꾸기</button></div>`;
 }
@@ -434,7 +432,6 @@ $('#app').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b||b.closest('.gate')) return;
   if('retry' in b.dataset){loadError='';render();return refresh()}
   if('me' in b.dataset) return gate();
-  if('prev' in b.dataset) return dayPage(shift(today(),-1));
   if(b.dataset.go) return GO[b.dataset.go]();
   if(b.dataset.walk) return walkDetail(b.dataset.walk);
   if(b.dataset.k) pick(today(),b);
