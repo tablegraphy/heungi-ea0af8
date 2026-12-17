@@ -37,11 +37,11 @@ h2{font-size:19px}
 .pick{flex:1;min-width:0;height:46px;border-radius:12px;font-size:14px;font-weight:600;background:var(--soft);border:2.500px solid var(--soft);display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 .pick.on{background:var(--on);border-color:var(--on);color:#fff}
 .walk{display:flex;align-items:center;width:100%;min-height:52px;padding:6px 10px;margin-bottom:10px;border-radius:12px;background:#fbf7f6;font-size:14px;gap:6px;text-align:left}
-.walk b{width:48px;flex:none}
+.walk b{width:64px;flex:none;white-space:nowrap}
 .walk span{flex:1;display:flex;align-items:center;gap:4px;white-space:nowrap}
 .walk i{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:66px}
 .walk i .ic{width:20px;height:20px}
-.walk em{font-style:normal;color:var(--sub);font-size:12px;min-width:38px;text-align:right}
+.add{display:block;width:100%;height:48px;margin-top:6px;border-radius:12px;background:var(--soft);font-size:15px;font-weight:600}
 .empty{color:var(--sub);font-size:14px;padding:6px 0 10px}
 .ic{width:24px;height:24px;flex:none}
 .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;background:#fff;padding:10px 20px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:8px;box-shadow:0 -1px 0 #f0e6e3}
@@ -199,11 +199,15 @@ function status(){
   if(!left.length) return '오늘 기록 다 했어요';
   return left.length>2?`아직 ${left.length}가지 남았어요`:left.join(', ')+' 아직이에요';
 }
-function row(k,opts){
-  const v=valueOf(today(),k);
+function row(k,opts,date=today()){
+  const v=valueOf(date,k);
   return `<div class="row"><div class="name">${esc(k)}<span class="who">${esc(v?.who)}</span></div>${opts.map(o=>`<button class="pick ${v?.value===o?'on':''}" aria-pressed="${v?.value===o}" data-k="${esc(k)}" data-o="${o}">${o}</button>`).join('')}</div>`;
 }
+// 고른 것을 다시 누르면 지워진다
+const pick=(date,b)=>send({action:'set',date,item:b.dataset.k,value:valueOf(date,b.dataset.k)?.value===b.dataset.o?'':b.dataset.o});
 const wxIcons=list=>list.map(x=>WX[x]||'').join('');
+const ORD=['첫','두','세','네','다섯','여섯','일곱','여덟','아홉','열'];
+const walkRow=(w,i)=>`<button class="walk" data-walk="${esc(w.id)}"><b>${ORD[i]?ORD[i]+' 번째':i+1+'번째'}<small class="who">${esc(w.who)}</small></b><span>${POO[w.poo]||''}${esc(w.poo)}</span><span>${PEE[w.pee]||''}${esc(w.pee)}</span><i>${wxIcons(w.weather)}</i></button>`;
 function render(){
   if(!me) return;
   if(!D){
@@ -212,17 +216,20 @@ function render(){
   }
   const t=today();
   const group=type=>{const m=D.meds.filter(x=>x.type===type);return m.length?`<h2 class="sec-t">${type}</h2>${m.map(x=>row(x.name,GIVE)).join('')}`:''};
-  const walks=D.walks.filter(w=>w.date===t).map((w,i)=>`<button class="walk" data-walk="${esc(w.id)}"><b>${i+1}번째</b><span>${POO[w.poo]||''}${esc(w.poo)}</span><span>${PEE[w.pee]||''}${esc(w.pee)}</span><i>${wxIcons(w.weather)}</i><em>${esc(w.who)}</em></button>`).join('')||'<p class="empty">오늘은 아직 안 나갔어요</p>';
+  const walks=D.walks.filter(w=>w.date===t).map(walkRow).join('')||'<p class="empty">오늘은 아직 안 나갔어요</p>';
   $('#app').innerHTML=`<div class="top"><button class="me" data-me aria-label="이름 바꾸기">${esc(me)}</button><h1>흥이의 하루</h1><p class="status date"><button data-prev aria-label="전날 기록 보기">‹</button>${long(t)}</p><p class="status">${esc(status())}</p></div>
     <div class="board">${MEALS.map(k=>row(k,MEAL)).join('')}${group('영양제')}${group('약')}<h2 class="sec-t">산책</h2>${walks}</div>
     <div class="bar"><button class="main" data-go="walk">산책 기록하기</button><button class="sec" data-go="photo">사진<br>기록</button><button class="sec" data-go="vet">병원<br>기록</button><button class="sec" data-go="days">지난<br>기록</button><button class="sec" data-go="med">약 종류<br>바꾸기</button></div>`;
 }
 
 function closeAll(){redraw=null;$$('.veil,.page').forEach(x=>x.remove());document.body.style.overflow=''}
-function open(cls,html){
-  closeAll();document.body.style.overflow='hidden';
-  const el=document.createElement('div');el.className=cls;el.innerHTML=html;document.body.appendChild(el);
-  el.onclick=e=>{if(e.target===el&&cls==='veil'||e.target.closest('.close,[data-x]'))closeAll()};
+// over: 지난 기록 화면 위에 겹쳐 열고, 닫으면 그 화면으로 돌아간다
+function open(cls,html,over){
+  if(!over) closeAll();
+  document.body.style.overflow='hidden';
+  const before=redraw, el=document.createElement('div');el.className=cls;el.innerHTML=html;document.body.appendChild(el);
+  el.shut=()=>{if(!over) return closeAll();el.remove();redraw=before;redraw?.()};
+  el.onclick=e=>{if(e.target===el&&cls==='veil'||e.target.closest('.close,[data-x]'))el.shut()};
   return el;
 }
 // '삭제'는 한 번 더 눌러야 지워진다
@@ -231,12 +238,12 @@ function sure(b){
   b.classList.add('sure');b.textContent='정말 삭제';return false;
 }
 
-function walkSheet(){
+function walkSheet(date,over){
   const sel={}, wx=new Set();
   const line=(k,name,icons)=>`<div class="row"><div class="name">${name}</div>${Object.keys(icons).map(o=>`<button class="pick" aria-pressed="false" data-s="${k}" data-v="${o}">${icons[o]}${o}</button>`).join('')}</div>`;
-  const el=open('veil',`<div class="sheet"><h2>이번 산책</h2>${line('poo','똥',POO)}${line('pee','오줌',PEE)}
+  const el=open('veil',`<div class="sheet"><h2>${date&&date!==today()?short(date)+' 산책':'이번 산책'}</h2>${line('poo','똥',POO)}${line('pee','오줌',PEE)}
     <label>날씨 (여러 개 선택)</label><div class="wx">${Object.keys(WX).map(o=>`<button class="pick" aria-pressed="false" data-w="${o}">${WX[o]}${o}</button>`).join('')}</div>
-    <button class="main" data-save disabled>저장</button><button class="close">닫기</button></div>`);
+    <button class="main" data-save disabled>저장</button><button class="close">닫기</button></div>`,over);
   el.addEventListener('click',e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.w){
@@ -247,16 +254,16 @@ function walkSheet(){
       $$(`[data-s="${b.dataset.s}"]`,el).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});
       $('[data-save]',el).disabled=!(sel.poo&&sel.pee);
     }else if('save' in b.dataset){
-      closeAll();
-      send({action:'walkAdd',id:uid(),date:today(),poo:sel.poo,pee:sel.pee,weather:Object.keys(WX).filter(x=>wx.has(x))});
+      el.shut();
+      send({action:'walkAdd',id:uid(),date:date||today(),poo:sel.poo,pee:sel.pee,weather:Object.keys(WX).filter(x=>wx.has(x))});
     }
   });
 }
-function walkDetail(id){
+function walkDetail(id,over){
   const w=D.walks.find(x=>x.id===id); if(!w) return;
   const el=open('veil',`<div class="sheet"><h2>${short(w.date)} 산책, ${esc(w.who)}</h2>
-    <div class="item"><b>똥 ${esc(w.poo)}, 오줌 ${esc(w.pee)}${w.weather.length?', 날씨 '+esc(w.weather.join(' ')):''}</b><button class="small" data-del>삭제</button></div><button class="close">닫기</button></div>`);
-  $('[data-del]',el).onclick=e=>{if(sure(e.target)){closeAll();send({action:'walkDel',id})}};
+    <div class="item"><b>똥 ${esc(w.poo)}, 오줌 ${esc(w.pee)}${w.weather.length?', 날씨 '+esc(w.weather.join(' ')):''}</b><button class="small" data-del>삭제</button></div><button class="close">닫기</button></div>`,over);
+  $('[data-del]',el).onclick=e=>{if(sure(e.target)){el.shut();send({action:'walkDel',id})}};
 }
 
 function medSheet(){
@@ -283,14 +290,14 @@ function medSheet(){
   draw();
 }
 
-function vetPage(){
+function vetPage(date,over){
   const el=open('page',`<div class="in"><div class="head"><h2>병원 기록</h2><button data-x>닫기</button></div>
-    <label for="vd">날짜</label><input id="vd" type="date" value="${today()}">
+    <label for="vd">날짜</label><input id="vd" type="date" value="${date||today()}">
     <label for="vw">치료 내용</label><textarea id="vw" maxlength="500"></textarea>
     <label for="vh">병원</label><input id="vh" maxlength="50">
     <div class="two"><div><label for="vc">비용 (원)</label><input id="vc" inputmode="numeric" maxlength="12"></div><div><label for="vn">다음 방문일</label><input id="vn" type="date"></div></div>
     <button class="main" data-save disabled>저장</button>
-    <h2 class="st">지난 기록</h2><div id="vlist"></div></div>`);
+    <h2 class="st">지난 기록</h2><div id="vlist"></div></div>`,over);
   let editing='';
   const f=id=>$('#'+id,el), save=$('[data-save]',el);
   const ready=()=>save.disabled=!(f('vd').value&&f('vw').value.trim());
@@ -310,7 +317,7 @@ function vetPage(){
       if(sure(b)) send({action:'vetDel',id:b.dataset.del});
     }else if('save' in b.dataset){
       send({action:'vetSave',id:editing||uid(),date:f('vd').value,what:f('vw').value.trim(),hospital:f('vh').value.trim(),cost:f('vc').value.trim(),next:f('vn').value});
-      editing='';['vw','vh','vc','vn'].forEach(id=>f(id).value='');f('vd').value=today();save.textContent='저장';ready();toast('저장했어요');
+      editing='';['vw','vh','vc','vn'].forEach(id=>f(id).value='');f('vd').value=date||today();save.textContent='저장';ready();toast('저장했어요');
     }
   });
   redraw=draw;draw();
@@ -330,14 +337,17 @@ function shrink(file){
     img.src=url;
   });
 }
-function photoPage(){
+function photoPage(date,over){
   const el=open('page',`<div class="in"><div class="head"><h2>사진 기록</h2><button data-x>닫기</button></div>
+    <label for="pday">날짜</label><input id="pday" type="date" value="${date||today()}" max="${today()}">
     <label class="shot"><span>사진 찍기 · 고르기</span><input type="file" accept="image/*" hidden></label>
     <label for="pd">사진 설명</label><textarea id="pd" maxlength="500"></textarea>
-    <p class="fname">파일 이름 ${today()}</p>
+    <p class="fname" id="pname">파일 이름 ${date||today()}</p>
     <button class="main" data-up disabled>올리기</button>
-    <h2 class="st">지난 사진</h2><div id="plist"></div></div>`);
+    <h2 class="st">지난 사진</h2><div id="plist"></div></div>`,over);
   let image='';
+  const when=()=>{const v=$('#pday',el).value;return v&&v<today()?v:today()};
+  $('#pday',el).onchange=()=>$('#pname',el).textContent='파일 이름 '+when();
   const up=$('[data-up]',el), box=$('.shot span',el), input=$('input[type=file]',el);
   const seen={};
   const draw=()=>{
@@ -357,7 +367,7 @@ function photoPage(){
     try{
       if('up' in b.dataset){
         up.disabled=true;up.textContent='올리는 중';
-        const j=await api({action:'photoAdd',date:today(),desc:$('#pd',el).value.trim(),image:image.split(',')[1]},90000);
+        const j=await api({action:'photoAdd',date:when(),desc:$('#pd',el).value.trim(),image:image.split(',')[1]},90000);
         take(j.data);image='';input.value='';$('#pd',el).value='';box.textContent='사진 찍기 · 고르기';box.style.cssText='';up.textContent='올리기';toast('올렸어요');
       }else if(b.dataset.see){
         b.disabled=true;b.textContent='여는 중';
@@ -374,30 +384,33 @@ function photoPage(){
 }
 
 const shift=(s,n)=>{const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return iso(d)};
-// 하루치 기록을 날짜를 골라 보거나 ‹ › 로 넘겨 본다
+// 하루치 기록을 날짜를 골라 보거나 ‹ › 로 넘겨 보고, 그 날짜에 넣거나 고친다
 function dayPage(start){
   let day=start||today();
   const seen={};
   const el=open('page','<div class="in"></div>'), box=$('.in',el);
-  const line=name=>{const v=valueOf(day,name);return `<div class="item"><b>${esc(name)}</b>${v?`<strong>${esc(v.value)}</strong>`:'<span>기록 없음</span>'}<span class="by">${esc(v?.who)}</span></div>`};
+  const add=(kind,what)=>`<button class="add" data-add="${kind}">${+day.slice(5,7)}/${+day.slice(8)} ${what} 추가</button>`;
   const draw=()=>{
-    const given=D.daily.filter(x=>x.date===day&&!MEALS.includes(x.item)).map(x=>x.item);
-    const names=[...new Set([...(day===today()?D.meds.map(m=>m.name):[]),...given])];
+    // 지금 목록에 있는 약 + 그날 기록이 남아 있는 (지금은 뺀) 약
+    const names=[...new Set([...D.meds.map(m=>m.name),...D.daily.filter(x=>x.date===day&&!MEALS.includes(x.item)).map(x=>x.item)])];
     const walks=D.walks.filter(w=>w.date===day), vets=D.vet.filter(v=>v.date===day), photos=D.photos.filter(p=>p.date===day);
     box.innerHTML=`<div class="head"><h2>지난 기록</h2><button data-x>닫기</button></div>
       <div class="nav"><button data-move="-1" aria-label="전날">‹</button>
         <label class="when">${long(day)}<input type="date" value="${day}" max="${today()}" aria-label="날짜 찾기"></label>
         <button data-move="1" aria-label="다음 날" ${day>=today()?'disabled':''}>›</button></div>
-      <h2 class="st">밥</h2>${MEALS.map(line).join('')}
-      <h2 class="st">영양제·약</h2>${names.map(line).join('')||'<p class="empty">기록이 없어요</p>'}
-      <h2 class="st">산책</h2>${walks.map((w,i)=>`<div class="walk"><b>${i+1}번째</b><span>${POO[w.poo]||''}${esc(w.poo)}</span><span>${PEE[w.pee]||''}${esc(w.pee)}</span><i>${wxIcons(w.weather)}</i><em>${esc(w.who)}</em></div>`).join('')||'<p class="empty">기록이 없어요</p>'}
-      ${vets.length?`<h2 class="st">병원</h2>${vets.map(r=>`<div class="rec"><p>${esc(r.what)}</p><p>${esc([r.hospital,r.cost&&r.cost+'원',r.next&&'다음 방문 '+full(r.next)].filter(Boolean).join(', '))}</p></div>`).join('')}`:''}
-      ${photos.length?`<h2 class="st">사진</h2>${photos.map(p=>`<div class="rec"><p>${esc(p.desc)}</p><p class="fname">${esc(p.name)}, ${esc(p.who)}</p>${seen[p.id]?`<img src="${seen[p.id]}" alt="${esc(p.desc||p.name)}">`:`<div class="acts"><button class="small" data-see="${esc(p.id)}">사진 보기</button></div>`}</div>`).join('')}`:''}`;
+      <h2 class="st">밥</h2>${MEALS.map(k=>row(k,MEAL,day)).join('')}
+      <h2 class="st">영양제·약</h2>${names.map(k=>row(k,GIVE,day)).join('')||'<p class="empty">등록한 약이 없어요</p>'}
+      <h2 class="st">산책</h2>${walks.map(walkRow).join('')||'<p class="empty">기록이 없어요</p>'}${add('walk','산책')}
+      <h2 class="st">병원</h2>${vets.map(r=>`<div class="rec"><p>${esc(r.what)}</p><p>${esc([r.hospital,r.cost&&r.cost+'원',r.next&&'다음 방문 '+full(r.next)].filter(Boolean).join(', '))}</p></div>`).join('')}${add('vet','병원 기록')}
+      <h2 class="st">사진</h2>${photos.map(p=>`<div class="rec"><p>${esc(p.desc)}</p><p class="fname">${esc(p.name)}, ${esc(p.who)}</p>${seen[p.id]?`<img src="${seen[p.id]}" alt="${esc(p.desc||p.name)}">`:`<div class="acts"><button class="small" data-see="${esc(p.id)}">사진 보기</button></div>`}</div>`).join('')}${add('photo','사진')}`;
     $('input',box).onchange=e=>{const v=e.target.value;if(v){day=v>today()?today():v;draw()}};
   };
   box.addEventListener('click',async e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.move){day=shift(day,+b.dataset.move);draw()}
+    else if(b.dataset.k) pick(day,b);
+    else if(b.dataset.walk) walkDetail(b.dataset.walk,true);
+    else if(b.dataset.add) ({walk:walkSheet,vet:vetPage,photo:photoPage})[b.dataset.add](day,true);
     else if(b.dataset.see){
       b.disabled=true;b.textContent='여는 중';
       try{seen[b.dataset.see]=(await api({action:'photoGet',id:b.dataset.see},60000)).image}catch(err){toast(err.message)}
@@ -415,10 +428,7 @@ $('#app').addEventListener('click',e=>{
   if('prev' in b.dataset) return dayPage(shift(today(),-1));
   if(b.dataset.go) return GO[b.dataset.go]();
   if(b.dataset.walk) return walkDetail(b.dataset.walk);
-  if(b.dataset.k){
-    const t=today(), now=valueOf(t,b.dataset.k)?.value;
-    send({action:'set',date:t,item:b.dataset.k,value:now===b.dataset.o?'':b.dataset.o});
-  }
+  if(b.dataset.k) pick(today(),b);
 });
 // 다시 켜거나 1분마다 다른 사람 기록을 가져온다
 const sync=()=>{if(document.visibilityState==='visible'&&me&&!pending&&!$('.gate')){if(!$('.veil,.page'))render();refresh()}};
